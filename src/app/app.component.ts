@@ -1,6 +1,7 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { DbId, sqlite3Worker1Promiser } from '@sqlite.org/sqlite-wasm';
+import { SqliteService } from './services/sqlite.service';
 
 const databaseConfig = {
   filename: 'file:mydb.sqlite3?vfs=opfs',
@@ -35,8 +36,26 @@ export class AppComponent {
   promiser: ReturnType<typeof sqlite3Worker1Promiser> | null = null;
   worker: Worker | undefined
 
-  ngOnInit() {
-    this.initialize();
+  sqliteService: SqliteService = inject(SqliteService);
+
+  quote = signal('');
+  author = signal('');
+  async ngOnInit() {
+
+    console.log("IN APP COMPONENT")
+    await this.sqliteService.initializeSQLite();
+
+    // make checks - so that migration doesnt run multiple times
+    const isMigrated = localStorage.getItem("migrated");
+
+    if (!isMigrated) {
+      await this.sqliteService.runMigrations();
+      localStorage.setItem("migrated", "true");
+    }
+
+
+    this.getQuotes();
+    // this.initialize();
 
     // if (typeof Worker !== 'undefined') {
     //   this.worker = new Worker(new URL('./db/sqlite.worker', import.meta.url), {type: "module"});
@@ -48,6 +67,15 @@ export class AppComponent {
     // } else {
     //   console.error('Web Workers are not supported in this environment.');
     // }
+  }
+
+
+  getQuotes = async () => {
+   const quote = await this.sqliteService.getQuote();
+
+   console.log("QUOTE", quote)
+   this.quote.set(quote['text']);
+   this.author.set(quote['author']);
   }
 
   initializePromiser = async () => {
